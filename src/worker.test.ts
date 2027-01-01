@@ -81,16 +81,93 @@ test('worker returns fresh cached snapshot and switches context on quota.selectC
 test('pickPreferredWorktreeSelector prefers active worktree over inactive first entry', () => {
   assert.equal(
     main.pickPreferredWorktreeSelector([
-      { worktreeId: 'repo::/Users/me', isActive: false },
-      { worktreeId: 'repo::/Users/me::workspace:123', isActive: true }
+      { worktreeId: 'repo::/repo', isActive: false },
+      { worktreeId: 'repo::/repo::workspace:123', isActive: true }
     ]),
-    'id:repo::/Users/me::workspace:123'
+    'id:repo::/repo::workspace:123'
   )
   assert.equal(
     main.pickPreferredWorktreeSelector([
-      { worktreeId: 'repo::/Users/me', isActive: false, identity: { key: 'k1' } }
+      { worktreeId: 'repo::/repo', isActive: false, identity: { key: 'k1' } }
     ]),
     'identity:k1'
   )
   assert.equal(main.pickPreferredWorktreeSelector([]), 'active')
+})
+
+const emptyAccount = (plan: string) => ({
+  authenticated: true,
+  customer: { displayId: 'octocat', name: 'Octocat', plan },
+  discounts: [],
+  usage: []
+})
+
+test('an account without usage gets the allowance of its plan', () => {
+  assert.equal(parseQuotaSnapshot(emptyAccount('free_user')).compute.remainingMinutes, 2000)
+  assert.equal(parseQuotaSnapshot(emptyAccount('pro')).compute.remainingMinutes, 3000)
+  assert.equal(parseQuotaSnapshot(emptyAccount('pro')).storage.includedGb, 1)
+  assert.equal(parseQuotaSnapshot(emptyAccount('something_new')).quotaUnknown, true)
+})
+
+test('missing billing access is not reported as signed out', () => {
+  const message = main.describeProblem({ authenticated: true, contextId: 'acme-org', problem: 'no-access' })
+  assert.ok(message.includes('saknar behörighet'))
+  assert.ok(message.includes('acme-org'))
+})
+
+test('resolveOrcaCli works on macOS, Linux and Windows', () => {
+  assert.equal(main.resolveOrcaCli({ ORCA_CLI_COMMAND: '/x/orca' }, 'darwin'), '/x/orca')
+  assert.equal(main.resolveOrcaCli({ ORCA_CLI_COMMAND: 'C:\\x\\orca.cmd' }, 'win32'), 'C:\\x\\orca.exe')
+  assert.equal(main.resolveOrcaCli({}, 'linux'), 'orca-ide')
+  assert.equal(main.resolveOrcaCli({}, 'darwin'), 'orca')
+})
+
+async function runBrowserScript(contextId: string, respond: (url: string) => { status: number; body: string; url?: string }) {
+  const page = (async (input: string) => {
+    const url = input.startsWith('/') ? `https://github.com${input}` : input
+    const r = respond(url)
+    return {
+      ok: r.status < 400,
+      status: r.status,
+      url: r.url ?? url,
+      text: async () => r.body,
+      json: async () => JSON.parse(r.body)
+    }
+  }) as unknown
+  const run = new Function('fetch', 'location', 'document', `return ${main.buildBrowserEvalScript(contextId, 1, 2027)}`)
+  return JSON.parse(await run(page, { pathname: '/' }, { querySelectorAll: () => [] }))
+}
+
+const billingPage = `<script type="application/json">${JSON.stringify({
+  payload: { customer: { displayId: 'octocat', name: 'Octocat', plan: 'free_user' } }
+})}</script>`
+
+test('browser script tells apart signed out, no access, server errors and success', async () => {
+  const signedOut = await runBrowserScript('acme-org', () => ({
+    status: 200,
+    body: '',
+    url: 'https://github.com/login'
+  }))
+  assert.equal(signedOut.authenticated, false)
+
+  const noAccess = await runBrowserScript('acme-org', (url) =>
+    url.includes('/organizations/acme-org/') ? { status: 404, body: '' } : { status: 200, body: billingPage }
+  )
+  assert.equal(noAccess.problem, 'no-access')
+  assert.equal(noAccess.availableContexts[0].id, 'personal')
+
+  const broken = await runBrowserScript('personal', (url) =>
+    url.includes('/discounts') ? { status: 500, body: '' } : { status: 200, body: billingPage }
+  )
+  assert.equal(broken.problem, 'error')
+  assert.equal(broken.status, 500)
+
+  const ok = await runBrowserScript('personal', (url) => {
+    if (url.includes('/discounts')) return { status: 200, body: '{"discounts":[]}' }
+    if (url.includes('/net_usage')) return { status: 200, body: '{"usage":[]}' }
+    return { status: 200, body: billingPage }
+  })
+  assert.equal(ok.authenticated, true)
+  assert.equal(ok.problem, undefined)
+  assert.equal(ok.customer.plan, 'free_user')
 })

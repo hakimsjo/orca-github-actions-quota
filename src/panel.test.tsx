@@ -69,3 +69,21 @@ test('triggers quota.openLogin when clicking Logga in på GitHub', async () => {
   assert.deepEqual(view.refusals, [])
   await view.unmount()
 })
+
+test('shows an access error with a retry button but no sign-in button', async () => {
+  const snapshot = {
+    ...parseQuotaSnapshot({ authenticated: false, contextId: 'acme-org' }),
+    problem: 'no-access' as const,
+    error: 'Du saknar behörighet till faktureringen för acme-org.'
+  }
+  const host = mockHost({
+    requests: { 'quota.get': () => ({ snapshot, refreshing: false, selectedContextId: 'acme-org' }) }
+  })
+
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ text: /saknar behörighet/ }))
+  assert.ok(view.find({ type: 'Button', text: 'Försök igen' }))
+  assert.throws(() => assert.ok(view.find({ type: 'Button', text: 'Logga in på GitHub' })))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

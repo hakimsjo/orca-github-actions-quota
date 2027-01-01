@@ -1,68 +1,79 @@
-# GitHub Actions Quota — Orca Plugin
+# GitHub Actions Quota — Orca plugin
 
-An [Orca](https://orca.stably.ai) sidebar plugin and status bar indicator that shows your remaining **GitHub Actions** included compute minutes and storage for the current billing period — using your existing GitHub session in Orca's built-in browser (no personal access tokens or extra credentials required).
+An [Orca](https://orca.dev) sidebar panel and status bar indicator showing how much of your included **GitHub Actions** compute and storage is left this billing month.
 
-## Features
+**The plugin's interface is in Swedish.** There is no language setting yet.
 
-- **Remaining Compute Time**: Displays remaining included minutes (e.g. `1,998 min / 2,000 min`), percentage bar, dollar credit usage (`$12.00` included pool), and days until the monthly quota resets.
-- **Organization & Account Switcher**: Automatically discovers GitHub organizations where you have billing/settings access and lets you switch between your personal account and any organization.
-- **Actions Storage**: Tracks included Actions storage (`GB` used vs. `0.5 GB` included).
-- **Runner & Daily Breakdown**:
-  - **Översikt** tab: Monthly billing summary (gross, included discount, billable amount) and breakdown by runner SKU (`Actions Linux`, macOS, Windows, etc.).
-  - **Historik** tab: Daily Actions minute usage table for the current month.
-- **Status Bar Indicator**: Shows remaining minutes for the selected account/organization right in Orca's bottom status bar, color-coded by usage (`success` / `warning` / `danger`).
-- **One-Click Sign-In**: If Orca's built-in browser isn't signed in to GitHub yet, offers a button that opens `https://github.com/login` directly in Orca.
+This is a community plugin. It is not made or endorsed by GitHub or Orca.
+
+## What it shows
+
+- Remaining included minutes (expressed as Linux-runner minutes), percentage used and days until the monthly reset.
+- Included Actions storage.
+- A monthly summary (gross, included discount, amount due), usage per runner type and a daily history.
+- A personal account / organization switcher, when your GitHub session can see organization settings.
+- A status bar item with the remaining minutes of the selected account.
+
+## Requirements
+
+- Orca 1.4.248 or later, desktop app, with plugins turned on (Settings → Plugins).
+- A workspace open in Orca, and a GitHub sign-in in Orca's built-in browser. The panel offers a sign-in button if you are signed out.
+- For an organization: the owner or billing manager role.
+- GitHub's enhanced billing platform on the account.
+
+No `gh` CLI and no access token is needed. The plugin has been used on macOS only. Linux and Windows are handled in the code but have not been tested on a real machine.
 
 ## Installation
-
-Install directly from GitHub using the Orca CLI:
 
 ```bash
 orca plugin install hakimsjo/orca-github-actions-quota
 ```
 
-Because this plugin runs a `trusted-worker` to communicate with Orca's browser CLI and stores cached snapshots in `orca.storage`, Orca will print an approval fingerprint (`ap1-...`) on the first run. Re-run the command with `--approve <fingerprint>` to enable it:
+The plugin runs code, so Orca first lists the access it asks for and prints an approval fingerprint. If you accept, run:
 
 ```bash
 orca plugin install hakimsjo/orca-github-actions-quota --approve <fingerprint>
+orca plugin open hakimsjo.github-actions-quota
 ```
 
-Open the panel in Orca's right sidebar:
+On Linux the command is `orca-ide`.
+
+## Access and data
+
+**Access Orca asks you to approve:** a `trusted-worker`, which is a Node.js process running with your user account's access to your machine, and the `storage:own` capability.
+
+**What the plugin does with it:**
+
+- Runs the Orca CLI to list workspaces and browser tabs, and to open, read and close tabs in Orca's built-in browser.
+- Runs a script in a `github.com` tab in that browser. It reuses an open GitHub tab, or opens a temporary one and closes it afterwards. The script reads, with your signed-in session:
+  - your billing settings page (account login, display name, plan),
+  - your organization settings page (organization names, for the switcher),
+  - the billing page's discount and usage data for the selected account.
+- Stores the latest result for each account, and your selected account, in the plugin's own storage on your machine.
+
+It sends requests to `github.com` only. It has no analytics and it does not read, store or send passwords, cookies or tokens.
+
+The billing data comes from the endpoints GitHub's own web pages use, not from a documented public API, so a change on GitHub's side can break the plugin.
+
+## Development
 
 ```bash
-orca plugin open local.github-actions-quota
-```
-
-*(Note: When installed from GitHub, the plugin key uses the repository owner as publisher, e.g. `hakimsjo.github-actions-quota`.)*
-
-## How It Works
-
-GitHub's Enhanced Billing Platform exposes monthly included compute and storage discounts on `github.com/settings/billing` (and `/organizations/<org>/settings/billing`). Rather than asking you to create and store a separate GitHub PAT with `user` or `admin:org` scopes:
-
-1. The worker checks `orca tab list` for an already-open `github.com` tab (or temporarily opens `/settings/billing` and closes it immediately after reading).
-2. It fetches the same-origin billing JSON endpoints (`/discounts` and `/net_usage`) using your active Orca browser session.
-3. Snapshots are cached per account/organization in `orca.storage` so the panel loads instantaneously and refreshes on demand or when stale (> 1 hour).
-
-No tokens, cookies, or credentials are read from disk or stored by the plugin.
-
-## Development & Testing
-
-```bash
-# Validate manifest and render panel checks
-orca plugin check .
-
-# Run unit tests (parser, worker, and panel)
+orca plugin validate .
 orca plugin test .
-
-# Load locally in development mode
+orca plugin check .
 orca plugin dev load .
+
+# Type check (orca plugin dev load writes the Orca types to .orca/)
+npm install --no-save typescript@5 @types/node@22
+npx tsc -p .
 ```
 
-## Project Structure
+- `orca-plugin.json` — manifest
+- `src/worker.ts` — reads billing data through Orca's browser and updates the status bar
+- `src/parser.ts` — turns the billing data into a quota snapshot
+- `src/panel.tsx` — panel UI
+- `src/protocol.ts` — contract between panel and worker
 
-- `orca-plugin.json` — Plugin manifest (sidebar panel, status bar item, `storage:own` capability).
-- `src/protocol.ts` — Typed request/event contract between panel and worker.
-- `src/parser.ts` — Pure parser computing remaining minutes, storage, reset countdown, and SKU/daily breakdowns.
-- `src/worker.ts` — Node.js worker fetching GitHub billing data via Orca CLI browser session and updating the status bar.
-- `src/panel.tsx` — Declarative Orca components UI.
-- `src/worker.test.ts` & `src/panel.test.tsx` — Unit tests using `orca/testing`.
+## License
+
+[MIT](LICENSE) © 2026 Hakim Sjöström

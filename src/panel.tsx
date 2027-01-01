@@ -66,10 +66,14 @@ async function handleRefresh(): Promise<void> {
 
 async function handleSelectContext(contextId: string): Promise<void> {
   set(selectedContextAtom, contextId)
-  const res = await plugin.request('quota.selectContext', { contextId })
-  set(snapshotAtom, res.snapshot)
-  set(selectedContextAtom, res.selectedContextId)
-  set(refreshingAtom, res.refreshing)
+  try {
+    const res = await plugin.request('quota.selectContext', { contextId })
+    set(snapshotAtom, res.snapshot)
+    set(selectedContextAtom, res.selectedContextId)
+    set(refreshingAtom, res.refreshing)
+  } catch {
+    set(refreshingAtom, false)
+  }
 }
 
 async function handleOpenLogin(): Promise<void> {
@@ -347,9 +351,11 @@ export default function Panel() {
             <Text size="xs">{snapshot.error}</Text>
             {!snapshot.authenticated ? (
               <Row gap="xs">
-                <Button size="sm" icon="link" onPress={handleOpenLogin}>
-                  Logga in på GitHub
-                </Button>
+                {!snapshot.problem ? (
+                  <Button size="sm" icon="link" onPress={handleOpenLogin}>
+                    Logga in på GitHub
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="ghost" icon="refresh" onPress={handleRefresh} disabled={refreshing}>
                   Försök igen
                 </Button>
@@ -407,7 +413,15 @@ export default function Panel() {
         )
       ) : (
         <>
-          <HeroQuotaCard snapshot={snapshot} />
+          {snapshot.quotaUnknown ? (
+            <Callout tone="neutral" icon="info" title="Okänd månadskvot">
+              <Text size="xs" muted>
+                GitHub rapporterar ingen inkluderad kvot för det här kontots plan.
+              </Text>
+            </Callout>
+          ) : (
+            <HeroQuotaCard snapshot={snapshot} />
+          )}
           <QuickStats snapshot={snapshot} />
 
           <Tabs
@@ -429,7 +443,9 @@ export default function Panel() {
               Uppdaterad <RelativeTime at={snapshot.fetchedAt} format="short" muted />
             </Text>
             <Text muted size="xs">
-              12 USD ≈ 2 000 Linux-min
+              {snapshot.quotaUnknown
+                ? ''
+                : `${snapshot.compute.includedDollars} USD ≈ ${formatNumber(snapshot.compute.includedMinutes)} Linux-min`}
             </Text>
           </Row>
         </>

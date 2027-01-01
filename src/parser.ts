@@ -1,4 +1,10 @@
-import type { ActionsQuotaSnapshot, BillingContext, DailyUsageItem, SkuBreakdown } from './protocol'
+import type {
+  ActionsQuotaSnapshot,
+  BillingContext,
+  DailyUsageItem,
+  QuotaProblem,
+  SkuBreakdown
+} from './protocol'
 
 export type RawDiscount = {
   currentAmount?: number
@@ -31,6 +37,9 @@ export type RawBillingPayload = {
   discounts?: RawDiscount[]
   usage?: RawUsageEntry[]
   fetchedAt?: number
+  /** Set when GitHub answered but the billing data could not be read. */
+  problem?: QuotaProblem
+  status?: number
   error?: string
 }
 
@@ -40,7 +49,20 @@ const PLAN_LABELS: Record<string, string> = {
   pro: 'GitHub Pro',
   team: 'GitHub Team',
   business: 'GitHub Team',
-  enterprise: 'GitHub Enterprise'
+  enterprise: 'GitHub Enterprise',
+  business_plus: 'GitHub Enterprise'
+}
+
+// Only used when GitHub reports no included pool (for example before the first
+// run of the month). Values from GitHub's Actions billing documentation.
+const PLAN_ALLOWANCES: Record<string, { dollars: number; storageGb: number }> = {
+  free_user: { dollars: 12, storageGb: 0.5 },
+  free_organization: { dollars: 12, storageGb: 0.5 },
+  pro: { dollars: 18, storageGb: 1 },
+  team: { dollars: 18, storageGb: 2 },
+  business: { dollars: 18, storageGb: 2 },
+  enterprise: { dollars: 300, storageGb: 50 },
+  business_plus: { dollars: 300, storageGb: 50 }
 }
 
 const DEFAULT_LINUX_RATE = 0.006
@@ -74,20 +96,20 @@ export function parseQuotaSnapshot(raw: RawBillingPayload, now: Date = new Date(
       account: null,
       compute: {
         usedMinutes: 0,
-        includedMinutes: 2000,
-        remainingMinutes: 2000,
+        includedMinutes: 0,
+        remainingMinutes: 0,
         percentUsed: 0,
         percentRemaining: 100,
         usedDollars: 0,
-        includedDollars: 12,
-        remainingDollars: 12,
+        includedDollars: 0,
+        remainingDollars: 0,
         grossDollars: 0,
         discountDollars: 0,
         billableDollars: 0
       },
       storage: {
         usedGb: 0,
-        includedGb: 0.5,
+        includedGb: 0,
         percentUsed: 0
       },
       daysUntilReset: computeDaysUntilReset(now),
@@ -109,11 +131,14 @@ export function parseQuotaSnapshot(raw: RawBillingPayload, now: Date = new Date(
   )
   const linuxRate = linuxSample?.appliedCostPerQuantity ?? DEFAULT_LINUX_RATE
 
-  const includedDollars = computeDiscount?.targetAmount ?? 12
-  const usedDollars = computeDiscount?.currentAmount ?? 0
+  const minuteEntries = usage.filter((u) => u.unitType === 'Minutes')
+  const allowance = PLAN_ALLOWANCES[raw.customer?.plan ?? '']
+  const includedDollars = computeDiscount?.targetAmount ?? allowance?.dollars ?? 0
+  const usedDollars =
+    computeDiscount?.currentAmount ?? minuteEntries.reduce((sum, u) => sum + (u.discountAmount ?? 0), 0)
+  const quotaUnknown = computeDiscount?.targetAmount === undefined && !allowance
   const remainingDollars = Math.max(0, includedDollars - usedDollars)
 
-  const minuteEntries = usage.filter((u) => u.unitType === 'Minutes')
   const exactMinutesUsed = minuteEntries.reduce((sum, u) => sum + (u.quantity ?? 0), 0)
   const equivalentMinutesUsed = usedDollars / linuxRate
 
@@ -137,7 +162,8 @@ export function parseQuotaSnapshot(raw: RawBillingPayload, now: Date = new Date(
     4
   )
 
-  const storageIncludedDollars = storageDiscount?.targetAmount ?? 0.125
+  const storageIncludedDollars =
+    storageDiscount?.targetAmount ?? (allowance?.storageGb ?? 0) * STORAGE_DOLLARS_PER_GB
   const storageUsedDollars = storageDiscount?.currentAmount ?? 0
   const storageIncludedGb = roundTo(storageIncludedDollars / STORAGE_DOLLARS_PER_GB, 2)
   const storageUsedGb = roundTo(storageUsedDollars / STORAGE_DOLLARS_PER_GB, 3)
@@ -213,6 +239,7 @@ export function parseQuotaSnapshot(raw: RawBillingPayload, now: Date = new Date(
     daysUntilReset: computeDaysUntilReset(now),
     bySku: Array.from(skuMap.values()).sort((a, b) => b.minutes - a.minutes),
     dailyUsage,
+    ...(quotaUnknown ? { quotaUnknown } : {}),
     fetchedAt,
     ...(raw.error ? { error: raw.error } : {})
   }

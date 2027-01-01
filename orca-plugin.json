@@ -1,9 +1,15 @@
 {
   "manifestVersion": 2,
   "id": "github-actions-quota",
-  "name": "GitHub Actions",
+  "name": "GitHub Actions Quota",
   "version": "0.1.0",
-  "description": "Visar hur mycket GitHub Actions-tid och lagring du har kvar via Orcas GitHub-session.",
+  "description": "Shows your remaining GitHub Actions minutes and storage, read through your GitHub session in Orca's browser. Interface in Swedish.",
+  "author": {
+    "name": "Hakim Sjöström",
+    "url": "https://github.com/hakimsjo"
+  },
+  "repository": "https://github.com/hakimsjo/orca-github-actions-quota",
+  "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"
   },

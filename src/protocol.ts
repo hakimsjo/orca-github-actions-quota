@@ -56,9 +56,14 @@ export type ActionsQuotaSnapshot = {
   daysUntilReset: number
   bySku: SkuBreakdown[]
   dailyUsage: DailyUsageItem[]
+  /** True when GitHub reported no included pool and the plan is not a known one. */
+  quotaUnknown?: boolean
+  problem?: QuotaProblem
   fetchedAt: number
   error?: string
 }
+
+export type QuotaProblem = 'no-access' | 'error'
 
 export type QuotaResponse = {
   snapshot: ActionsQuotaSnapshot | null
@@ -69,9 +74,9 @@ export type QuotaResponse = {
 declare module 'orca' {
   interface PluginRequests {
     /** Returns the cached GitHub Actions quota snapshot for the selected context. */
-    'quota.get': { input?: { contextId?: string }; output: QuotaResponse }
+    'quota.get': { input: { contextId?: string } | undefined; output: QuotaResponse }
     /** Fetches fresh GitHub Actions quota from Orca's GitHub browser session. */
-    'quota.refresh': { input?: { contextId?: string }; output: QuotaResponse }
+    'quota.refresh': { input: { contextId?: string } | undefined; output: QuotaResponse }
     /** Switches the active billing context (personal account or organization). */
     'quota.selectContext': { input: { contextId: string }; output: QuotaResponse }
     /** Opens GitHub sign-in in Orca's browser. */

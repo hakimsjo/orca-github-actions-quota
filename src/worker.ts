@@ -1,5 +1,5 @@
+/// <reference types="node" />
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -12,19 +12,16 @@ const SELECTED_CONTEXT_KEY = 'quota:selectedContext'
 const CACHE_PREFIX = 'quota:latest:'
 const AUTO_REFRESH_AGE_MS = 60 * 60 * 1000 // 1 hour
 
-const ORCA_CLI_CANDIDATES = [
-  process.env.ORCA_CLI_PATH,
-  '/Applications/Orca.app/Contents/Resources/bin/orca',
-  'orca'
-].filter((p): p is string => Boolean(p))
-
-function resolveOrcaCli(): string {
-  for (const candidate of ORCA_CLI_CANDIDATES) {
-    if (candidate === 'orca' || existsSync(candidate)) {
-      return candidate
-    }
-  }
-  return 'orca'
+// Orca hands workers the full path of its own CLI. On Windows that can be the
+// .cmd shim, which execFile cannot run, so use the native launcher beside it.
+export function resolveOrcaCli(
+  env: Record<string, string | undefined> = process.env,
+  platform: string = process.platform
+): string {
+  const command = env.ORCA_CLI_COMMAND
+  if (command) return platform === 'win32' ? command.replace(/\.cmd$/i, '.exe') : command
+  // On Linux `orca` is usually the GNOME screen reader.
+  return platform === 'linux' ? 'orca-ide' : 'orca'
 }
 
 async function runOrcaCli(args: string[], timeoutMs = 20_000): Promise<unknown> {
@@ -41,7 +38,10 @@ async function runOrcaCli(args: string[], timeoutMs = 20_000): Promise<unknown> 
     }
     return parsed?.result ?? parsed
   } catch (err) {
-    const e = err as { stdout?: string; stderr?: string; message?: string }
+    const e = err as { code?: unknown; stdout?: string; stderr?: string; message?: string }
+    if (e.code === 'ENOENT') {
+      throw new Error('Hittade inte Orcas kommandoradsverktyg. Uppdatera Orca och starta om appen.')
+    }
     if (e.stdout) {
       try {
         const parsed = JSON.parse(e.stdout) as { error?: { message?: string } }
@@ -55,7 +55,7 @@ async function runOrcaCli(args: string[], timeoutMs = 20_000): Promise<unknown> 
     if (e.stderr?.trim()) {
       throw new Error(e.stderr.trim().split('\n')[0])
     }
-    throw new Error(`Orca CLI (${args.slice(0, 2).join(' ')}) misslyckades.`)
+    throw new Error(`Orcas kommandoradsverktyg misslyckades (${args.slice(0, 2).join(' ')}).`)
   }
 }
 
@@ -65,7 +65,7 @@ function billingUrlForContext(contextId: string): string {
     : `https://github.com/organizations/${encodeURIComponent(contextId)}/settings/billing`
 }
 
-function buildBrowserEvalScript(contextId: string, month: number, year: number): string {
+export function buildBrowserEvalScript(contextId: string, month: number, year: number): string {
   const billingPath =
     contextId === 'personal' ? '/settings/billing' : `/organizations/${encodeURIComponent(contextId)}/settings/billing`
 
@@ -112,15 +112,13 @@ function buildBrowserEvalScript(contextId: string, month: number, year: number):
       ${contextId === 'personal' ? 'Promise.resolve(null)' : "fetch('https://github.com/settings/billing', { credentials: 'include' })"}
     ]);
 
-    if (targetRes) {
-      if (!targetRes.ok || targetRes.url.includes('/login') || targetRes.url.includes('/sessions')) {
-        return JSON.stringify({ authenticated: false, contextId: ${JSON.stringify(contextId)} });
-      }
-      customer = extractCustomer(await targetRes.text());
+    const isLoginUrl = (url) => url.includes('/login') || url.includes('/sessions');
+    const signedOut = () => JSON.stringify({ authenticated: false, contextId: ${JSON.stringify(contextId)} });
+    if ((orgsRes && isLoginUrl(orgsRes.url)) || (targetRes && isLoginUrl(targetRes.url))) {
+      return signedOut();
     }
-
-    if (!customer) {
-      return JSON.stringify({ authenticated: false, contextId: ${JSON.stringify(contextId)} });
+    if (targetRes && targetRes.ok) {
+      customer = extractCustomer(await targetRes.text());
     }
 
     let personalLogin = ${contextId === 'personal' ? 'customer.displayId' : 'null'};
@@ -153,13 +151,33 @@ function buildBrowserEvalScript(contextId: string, month: number, year: number):
       }
     }
 
+    const failed = (status) => JSON.stringify({
+      authenticated: true,
+      contextId: ${JSON.stringify(contextId)},
+      availableContexts,
+      problem: status === 403 || status === 404 ? 'no-access' : 'error',
+      status
+    });
+
+    if (targetRes && !targetRes.ok) return failed(targetRes.status);
+    if (!customer) return failed(200);
+
     const headers = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
     const [discRes, netRes] = await Promise.all([
       fetch(${JSON.stringify(billingPath)} + '/discounts?month=${month}&year=${year}&reloadKey=0&filter_included_usage=true', { credentials: 'include', headers }),
       fetch(${JSON.stringify(billingPath)} + '/net_usage?group=0&period=3&product=actions&sku=&query=', { credentials: 'include', headers })
     ]);
-    const discJson = discRes.ok ? await discRes.json() : { discounts: [] };
-    const netJson = netRes.ok ? await netRes.json() : { usage: [] };
+    for (const res of [discRes, netRes]) {
+      if (isLoginUrl(res.url)) return signedOut();
+      if (!res.ok) return failed(res.status);
+    }
+    let discJson, netJson;
+    try {
+      discJson = await discRes.json();
+      netJson = await netRes.json();
+    } catch {
+      return failed(200);
+    }
 
     return JSON.stringify({
       authenticated: true,
@@ -245,6 +263,17 @@ async function fetchRawFromOrcaBrowser(orca: OrcaWorkerApi, contextId: string): 
   }
 }
 
+export function describeProblem(raw: RawBillingPayload): string {
+  const account = !raw.contextId || raw.contextId === 'personal' ? 'ditt konto' : raw.contextId
+  if (raw.problem === 'no-access') {
+    return `Du saknar behörighet till faktureringen för ${account}. För organisationer krävs rollen ägare eller faktureringsansvarig.`
+  }
+  if (raw.status && raw.status !== 200) {
+    return `GitHub svarade med fel ${raw.status} för ${account}. Försök igen om en stund.`
+  }
+  return `Kunde inte tolka GitHubs faktureringsuppgifter för ${account}. Sidan kan ha ändrats, eller så saknar du behörighet.`
+}
+
 async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapshot | null): Promise<void> {
   if (!orca.host.has('statusBar.update')) return
 
@@ -254,7 +283,7 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapsh
       text: 'Actions: —',
       icon: 'zap',
       tone: 'neutral',
-      tooltip: 'GitHub Actions: klicka för att hämta'
+      tooltip: 'Öppna panelen GitHub Actions för att hämta'
     })
     return
   }
@@ -266,6 +295,17 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapsh
       icon: 'warning',
       tone: 'warning',
       tooltip: 'Logga in på GitHub i Orcas webbläsare för att se Actions-tid'
+    })
+    return
+  }
+
+  if (snapshot.problem || snapshot.quotaUnknown) {
+    await orca.host.call('statusBar.update', {
+      id: 'quota',
+      text: 'Actions: okänd',
+      icon: 'warning',
+      tone: 'warning',
+      tooltip: 'Öppna panelen GitHub Actions för mer information'
     })
     return
   }
@@ -312,6 +352,22 @@ export default function activate(orca: OrcaWorkerApi): void {
 
       try {
         const raw = await fetchRawFromOrcaBrowser(orca, contextId)
+        if (raw.problem) {
+          const message = describeProblem(raw)
+          const snapshot: ActionsQuotaSnapshot = cached?.authenticated
+            ? { ...cached, error: message }
+            : {
+                ...parseQuotaSnapshot({ authenticated: false, contextId, availableContexts: raw.availableContexts }),
+                problem: raw.problem,
+                error: message
+              }
+          if (!cached?.authenticated && (await readSelectedContext(orca)) === contextId) {
+            await updateStatusBar(orca, snapshot)
+          }
+          const response: QuotaResponse = { snapshot, refreshing: false, selectedContextId: contextId }
+          orca.panels.post('quota.updated', response)
+          return response
+        }
         const snapshot = parseQuotaSnapshot(raw)
         await orca.storage.set(`${CACHE_PREFIX}${contextId}`, snapshot as unknown as import('orca/worker').JsonValue)
         const activeContext = await readSelectedContext(orca)
@@ -331,7 +387,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         const fallback: ActionsQuotaSnapshot = cached
           ? { ...cached, error: message }
           : {
-              ...parseQuotaSnapshot({ authenticated: false, contextId, error: message }),
+              ...parseQuotaSnapshot({ authenticated: false, contextId }),
+              problem: 'error',
               error: message
             }
         const response: QuotaResponse = {
