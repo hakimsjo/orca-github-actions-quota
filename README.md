@@ -2,8 +2,6 @@
 
 An [Orca](https://orca.dev) sidebar panel and status bar indicator showing how much of your included **GitHub Actions** compute and storage is left this billing month.
 
-**The plugin's interface is in Swedish.** There is no language setting yet.
-
 This is a community plugin. It is not made or endorsed by GitHub or Orca.
 
 ## What it shows

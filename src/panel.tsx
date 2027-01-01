@@ -37,7 +37,7 @@ const loginErrorAtom = atom<string | null>(null)
 const activeTabAtom = atom<'overview' | 'history'>('overview', 'overview', { persist: 'plugin' })
 
 function formatNumber(n: number): string {
-  return n.toLocaleString('sv-SE')
+  return n.toLocaleString('en-US')
 }
 
 function formatDollars(n: number): string {
@@ -81,10 +81,10 @@ async function handleOpenLogin(): Promise<void> {
   try {
     const res = await plugin.request('quota.openLogin')
     if (!res.opened) {
-      set(loginErrorAtom, 'Kunde inte öppna GitHub-inloggningen i Orcas webbläsare.')
+      set(loginErrorAtom, 'Could not open the GitHub sign-in page in Orca\'s browser.')
     }
   } catch (err) {
-    set(loginErrorAtom, err instanceof Error ? err.message : 'Kunde inte öppna GitHub-inloggningen.')
+    set(loginErrorAtom, err instanceof Error ? err.message : 'Could not open the GitHub sign-in page.')
   }
 }
 
@@ -128,16 +128,16 @@ function HeaderBar({ snapshot, refreshing }: { snapshot: ActionsQuotaSnapshot | 
           </Text>
         ) : (
           <Text muted size="xs">
-            Orca GitHub-session
+            Orca GitHub session
           </Text>
         )}
       </Stack>
       <Row gap="xs" align="center">
-        {refreshing ? <Spinner label="Hämtar..." labelHidden /> : null}
+        {refreshing ? <Spinner label="Loading..." labelHidden /> : null}
         <IconButton
           icon="refresh"
-          label="Uppdatera"
-          tooltip="Hämta aktuell förbrukning från GitHub"
+          label="Refresh"
+          tooltip="Fetch current usage from GitHub"
           variant="ghost"
           size="sm"
           disabled={refreshing}
@@ -145,8 +145,8 @@ function HeaderBar({ snapshot, refreshing }: { snapshot: ActionsQuotaSnapshot | 
         />
         <IconButton
           icon="open-external"
-          label="Öppna GitHub Billing"
-          tooltip="Öppna GitHub Billing i webbläsaren"
+          label="Open GitHub Billing"
+          tooltip="Open GitHub Billing in the browser"
           variant="ghost"
           size="sm"
           onPress={handleOpenBilling}
@@ -168,7 +168,7 @@ function ContextSelector({
 
   return (
     <Select
-      label="Konto / Organisation"
+      label="Account / organization"
       labelHidden
       value={selectedContextId}
       options={contexts.map((c) => ({
@@ -183,15 +183,15 @@ function ContextSelector({
 function HeroQuotaCard({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
   const { compute, daysUntilReset } = snapshot
   const tone = quotaTone(compute.percentUsed)
-  const resetText = daysUntilReset === 1 ? 'Återställs i morgon' : `Återställs om ${daysUntilReset} dagar`
+  const resetText = daysUntilReset === 1 ? 'Resets tomorrow' : `Resets in ${daysUntilReset} days`
 
   return (
     <Box border={tone} background={tone} padding="md" radius="lg" gap="sm">
       <Row justify="between" align="center">
         <Text size="xs" weight="medium" muted>
-          Återstående beräkningstid
+          Remaining compute time
         </Text>
-        <Badge tone={tone}>{compute.percentRemaining}% kvar</Badge>
+        <Badge tone={tone}>{compute.percentRemaining}% left</Badge>
       </Row>
 
       <Row justify="between" align="end" gap="sm">
@@ -203,11 +203,11 @@ function HeroQuotaCard({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
         </Row>
       </Row>
 
-      <Progress label="Använd Actions-kvot" labelHidden value={compute.percentUsed} />
+      <Progress label="Used Actions quota" labelHidden value={compute.percentUsed} />
 
       <Row justify="between" align="center">
         <Text size="xs" muted>
-          {formatDollars(compute.usedDollars)} av {formatDollars(compute.includedDollars)} använt
+          {formatDollars(compute.usedDollars)} of {formatDollars(compute.includedDollars)} used
         </Text>
         <Text size="xs" muted>
           {resetText}
@@ -223,25 +223,25 @@ function QuickStats({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
     <Grid columns={2} gap="sm">
       <Box border background="card" padding="sm" radius="md" gap="xs">
         <Text size="xs" muted>
-          Använd tid
+          Time used
         </Text>
         <Text size="md" weight="semibold">
           {formatNumber(compute.usedMinutes)} min
         </Text>
         <Text size="xs" muted>
-          {compute.percentUsed}% av månadskvot
+          {compute.percentUsed}% of monthly quota
         </Text>
       </Box>
 
       <Box border background="card" padding="sm" radius="md" gap="xs">
         <Text size="xs" muted>
-          Actions-lagring
+          Actions storage
         </Text>
         <Text size="md" weight="semibold">
           {storage.usedGb} / {storage.includedGb} GB
         </Text>
         <Text size="xs" muted>
-          {storage.percentUsed}% använt
+          {storage.percentUsed}% used
         </Text>
       </Box>
     </Grid>
@@ -252,16 +252,16 @@ function OverviewTab({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
   const { compute, bySku, account } = snapshot
   return (
     <Stack gap="md">
-      <Card title="Sammanfattning denna månad">
+      <Card title="This month">
         <KeyValue
-          label="Faktureringsöversikt"
+          label="Billing summary"
           items={[
-            { label: 'Konto', value: account ? `${account.name} (@${account.login})` : '—' },
+            { label: 'Account', value: account ? `${account.name} (@${account.login})` : '—' },
             { label: 'Plan', value: account?.plan ?? '—' },
-            { label: 'Bruttoförbrukning', value: formatDollars(compute.grossDollars) },
-            { label: 'Inkluderad rabatt', value: `-${formatDollars(compute.discountDollars)}`, tone: 'success' },
+            { label: 'Gross usage', value: formatDollars(compute.grossDollars) },
+            { label: 'Included discount', value: `-${formatDollars(compute.discountDollars)}`, tone: 'success' },
             {
-              label: 'Att betala',
+              label: 'Amount due',
               value: formatDollars(compute.billableDollars),
               tone: compute.billableDollars > 0 ? 'warning' : 'neutral'
             }
@@ -270,13 +270,13 @@ function OverviewTab({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
       </Card>
 
       {bySku.length > 0 ? (
-        <Card title="Per runner-typ">
+        <Card title="By runner type">
           <Table
-            label="Förbrukning per runner"
+            label="Usage by runner"
             columns={[
               { key: 'label', label: 'Runner', width: 'auto' },
-              { key: 'minutes', label: 'Minuter', align: 'end', width: 'xs' },
-              { key: 'gross', label: 'Kostnad', align: 'end', width: 'xs' }
+              { key: 'minutes', label: 'Min', align: 'end', width: 'xs' },
+              { key: 'gross', label: 'Cost', align: 'end', width: 'xs' }
             ]}
             rows={bySku.map((item) => ({
               key: item.sku,
@@ -289,9 +289,9 @@ function OverviewTab({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
           />
         </Card>
       ) : (
-        <Callout tone="neutral" icon="info" title="Inga minuter loggade än">
+        <Callout tone="neutral" icon="info" title="No minutes logged yet">
           <Text size="xs" muted>
-            Inga inkluderade Actions-minuter har förbrukats ännu den här månaden.
+            No included Actions minutes have been used yet this month.
           </Text>
         </Callout>
       )}
@@ -304,21 +304,21 @@ function HistoryTab({ snapshot }: { snapshot: ActionsQuotaSnapshot }) {
     return (
       <EmptyState
         icon="calendar"
-        title="Ingen minutlogg denna månad"
-        description="När GitHub Actions körs i dina repos visas daglig förbrukning här."
+        title="No minute log this month"
+        description="Daily usage appears here once GitHub Actions runs in your repositories."
       />
     )
   }
 
   return (
     <Table
-      label="Daglig Actions-förbrukning"
+      label="Daily Actions usage"
       maxHeight="md"
       columns={[
-        { key: 'date', label: 'Datum', width: 'sm' },
+        { key: 'date', label: 'Date', width: 'sm' },
         { key: 'label', label: 'Runner', width: 'auto' },
-        { key: 'minutes', label: 'Minuter', align: 'end', width: 'xs' },
-        { key: 'gross', label: 'Brutto', align: 'end', width: 'xs', hideBelow: 'sm' }
+        { key: 'minutes', label: 'Min', align: 'end', width: 'xs' },
+        { key: 'gross', label: 'Gross', align: 'end', width: 'xs', hideBelow: 'sm' }
       ]}
       rows={snapshot.dailyUsage.map((item, index) => ({
         key: `${item.date}-${item.sku}-${index}`,
@@ -346,18 +346,18 @@ export default function Panel() {
       <ContextSelector snapshot={snapshot} selectedContextId={selectedContextId} />
 
       {snapshot?.error ? (
-        <Callout tone="warning" icon="warning" title="Kunde inte uppdatera från GitHub">
+        <Callout tone="warning" icon="warning" title="Could not update from GitHub">
           <Stack gap="sm">
             <Text size="xs">{snapshot.error}</Text>
             {!snapshot.authenticated ? (
               <Row gap="xs">
                 {!snapshot.problem ? (
                   <Button size="sm" icon="link" onPress={handleOpenLogin}>
-                    Logga in på GitHub
+                    Sign in to GitHub
                   </Button>
                 ) : null}
                 <Button size="sm" variant="ghost" icon="refresh" onPress={handleRefresh} disabled={refreshing}>
-                  Försök igen
+                  Try again
                 </Button>
               </Row>
             ) : null}
@@ -366,7 +366,7 @@ export default function Panel() {
       ) : null}
 
       {loginError ? (
-        <Callout tone="danger" icon="warning" title="Kunde inte öppna inloggning">
+        <Callout tone="danger" icon="warning" title="Could not open sign-in">
           <Text size="xs">{loginError}</Text>
         </Callout>
       ) : null}
@@ -375,37 +375,37 @@ export default function Panel() {
         <Box border background="card" padding="lg" radius="lg" align="center" gap="sm">
           {refreshing ? (
             <>
-              <Spinner label="Hämtar GitHub Actions-data..." />
+              <Spinner label="Loading GitHub Actions data..." />
               <Text muted size="xs">
-                Läser kvot från Orcas GitHub-session...
+                Reading your quota from Orca's GitHub session...
               </Text>
             </>
           ) : (
             <EmptyState
               icon="zap"
-              title="Ingen data hämtad än"
-              description="Klicka på Hämta för att läsa din GitHub Actions-kvot från Orcas GitHub-session."
+              title="No data yet"
+              description="Select Fetch now to read your GitHub Actions quota from Orca's GitHub session."
             >
               <Button icon="refresh" onPress={handleRefresh}>
-                Hämta nu
+                Fetch now
               </Button>
             </EmptyState>
           )}
         </Box>
       ) : !snapshot.authenticated ? (
         snapshot.error ? null : (
-          <Callout tone="warning" icon="warning" title="Inte inloggad på GitHub i Orca">
+          <Callout tone="warning" icon="warning" title="Not signed in to GitHub in Orca">
             <Stack gap="sm">
               <Text size="xs">
-                Orcas inbyggda webbläsare saknar en aktiv GitHub-session. Logga in en gång så hämtas din Actions-kvot
-                automatiskt.
+                Orca's built-in browser has no active GitHub session. Sign in once and your Actions quota is fetched
+                automatically.
               </Text>
               <Row gap="xs">
                 <Button size="sm" icon="link" onPress={handleOpenLogin}>
-                  Logga in på GitHub
+                  Sign in to GitHub
                 </Button>
                 <Button size="sm" variant="ghost" icon="refresh" onPress={handleRefresh} disabled={refreshing}>
-                  Försök igen
+                  Try again
                 </Button>
               </Row>
             </Stack>
@@ -414,9 +414,9 @@ export default function Panel() {
       ) : (
         <>
           {snapshot.quotaUnknown ? (
-            <Callout tone="neutral" icon="info" title="Okänd månadskvot">
+            <Callout tone="neutral" icon="info" title="Unknown monthly quota">
               <Text size="xs" muted>
-                GitHub rapporterar ingen inkluderad kvot för det här kontots plan.
+                GitHub reports no included quota for this account's plan.
               </Text>
             </Callout>
           ) : (
@@ -425,14 +425,14 @@ export default function Panel() {
           <QuickStats snapshot={snapshot} />
 
           <Tabs
-            label="Actions-detaljer"
+            label="Actions details"
             value={activeTab}
             onChange={(val) => set(activeTabAtom, val === 'history' ? 'history' : 'overview')}
           >
-            <Tab value="overview" label="Översikt" icon="gauge">
+            <Tab value="overview" label="Overview" icon="gauge">
               <OverviewTab snapshot={snapshot} />
             </Tab>
-            <Tab value="history" label="Historik" icon="calendar">
+            <Tab value="history" label="History" icon="calendar">
               <HistoryTab snapshot={snapshot} />
             </Tab>
           </Tabs>
@@ -440,12 +440,12 @@ export default function Panel() {
           <Separator />
           <Row justify="between" align="center">
             <Text muted size="xs">
-              Uppdaterad <RelativeTime at={snapshot.fetchedAt} format="short" muted />
+              Updated <RelativeTime at={snapshot.fetchedAt} format="short" muted />
             </Text>
             <Text muted size="xs">
               {snapshot.quotaUnknown
                 ? ''
-                : `${snapshot.compute.includedDollars} USD ≈ ${formatNumber(snapshot.compute.includedMinutes)} Linux-min`}
+                : `${snapshot.compute.includedDollars} USD ≈ ${formatNumber(snapshot.compute.includedMinutes)} Linux min`}
             </Text>
           </Row>
         </>

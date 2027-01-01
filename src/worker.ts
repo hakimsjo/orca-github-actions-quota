@@ -40,7 +40,7 @@ async function runOrcaCli(args: string[], timeoutMs = 20_000): Promise<unknown> 
   } catch (err) {
     const e = err as { code?: unknown; stdout?: string; stderr?: string; message?: string }
     if (e.code === 'ENOENT') {
-      throw new Error('Hittade inte Orcas kommandoradsverktyg. Uppdatera Orca och starta om appen.')
+      throw new Error('Could not find the Orca command line tool. Update Orca and restart the app.')
     }
     if (e.stdout) {
       try {
@@ -55,7 +55,7 @@ async function runOrcaCli(args: string[], timeoutMs = 20_000): Promise<unknown> 
     if (e.stderr?.trim()) {
       throw new Error(e.stderr.trim().split('\n')[0])
     }
-    throw new Error(`Orcas kommandoradsverktyg misslyckades (${args.slice(0, 2).join(' ')}).`)
+    throw new Error(`The Orca command line tool failed (${args.slice(0, 2).join(' ')}).`)
   }
 }
 
@@ -132,7 +132,7 @@ export function buildBrowserEvalScript(contextId: string, month: number, year: n
     const availableContexts = [
       {
         id: 'personal',
-        label: personalLogin ? personalLogin + ' (Personligt)' : 'Personligt konto',
+        label: personalLogin ? personalLogin + ' (Personal)' : 'Personal account',
         kind: 'personal'
       }
     ];
@@ -241,7 +241,7 @@ async function fetchRawFromOrcaBrowser(orca: OrcaWorkerApi, contextId: string): 
   }
 
   if (!pageId) {
-    throw new Error('Kunde inte öppna en GitHub-flik i Orcas webbläsare.')
+    throw new Error('Could not open a GitHub tab in Orca\'s browser.')
   }
 
   try {
@@ -251,7 +251,7 @@ async function fetchRawFromOrcaBrowser(orca: OrcaWorkerApi, contextId: string): 
       result?: string
     }
     if (!evalResult?.result) {
-      throw new Error('Fick inget svar från GitHub-sessionen i Orca.')
+      throw new Error('Got no response from the GitHub session in Orca.')
     }
     return JSON.parse(evalResult.result) as RawBillingPayload
   } finally {
@@ -264,17 +264,17 @@ async function fetchRawFromOrcaBrowser(orca: OrcaWorkerApi, contextId: string): 
 }
 
 export function describeProblem(raw: RawBillingPayload): string {
-  const account = !raw.contextId || raw.contextId === 'personal' ? 'ditt konto' : raw.contextId
+  const account = !raw.contextId || raw.contextId === 'personal' ? 'your account' : raw.contextId
   if (raw.problem === 'no-access') {
-    return `Du saknar behörighet till faktureringen för ${account}. För organisationer krävs rollen ägare eller faktureringsansvarig.`
+    return `You do not have access to billing for ${account}. Organizations require the owner or billing manager role.`
   }
   if (raw.status && raw.status !== 200) {
-    return `GitHub svarade med fel ${raw.status} för ${account}. Försök igen om en stund.`
+    return `GitHub returned error ${raw.status} for ${account}. Try again in a moment.`
   }
-  return `Kunde inte tolka GitHubs faktureringsuppgifter för ${account}. Sidan kan ha ändrats, eller så saknar du behörighet.`
+  return `Could not read GitHub's billing data for ${account}. The page may have changed, or you may not have access.`
 }
 
-async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapshot | null): Promise<void> {
+export async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapshot | null): Promise<void> {
   if (!orca.host.has('statusBar.update')) return
 
   if (!snapshot) {
@@ -283,18 +283,18 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapsh
       text: 'Actions: —',
       icon: 'zap',
       tone: 'neutral',
-      tooltip: 'Öppna panelen GitHub Actions för att hämta'
+      tooltip: 'Open the GitHub Actions panel to fetch'
     })
     return
   }
 
-  if (!snapshot.authenticated) {
+  if (!snapshot.authenticated && !snapshot.problem) {
     await orca.host.call('statusBar.update', {
       id: 'quota',
-      text: 'Actions: Ej inloggad',
+      text: 'Actions: Signed out',
       icon: 'warning',
       tone: 'warning',
-      tooltip: 'Logga in på GitHub i Orcas webbläsare för att se Actions-tid'
+      tooltip: 'Sign in to GitHub in Orca\'s browser to see your Actions minutes'
     })
     return
   }
@@ -302,10 +302,10 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapsh
   if (snapshot.problem || snapshot.quotaUnknown) {
     await orca.host.call('statusBar.update', {
       id: 'quota',
-      text: 'Actions: okänd',
+      text: 'Actions: unknown',
       icon: 'warning',
       tone: 'warning',
-      tooltip: 'Öppna panelen GitHub Actions för mer information'
+      tooltip: 'Open the GitHub Actions panel for more information'
     })
     return
   }
@@ -315,10 +315,10 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: ActionsQuotaSnapsh
   const label = snapshot.account?.login ?? 'GitHub'
   await orca.host.call('statusBar.update', {
     id: 'quota',
-    text: `${label}: ${remainingMinutes.toLocaleString('sv-SE')}m kvar`,
+    text: `${label}: ${remainingMinutes.toLocaleString('en-US')}m left`,
     icon: 'zap',
     tone,
-    tooltip: `GitHub Actions (${label}): ${remainingMinutes} av ${includedMinutes} min kvar (${percentRemaining}%)`
+    tooltip: `GitHub Actions (${label}): ${remainingMinutes.toLocaleString('en-US')} of ${includedMinutes.toLocaleString('en-US')} min left (${percentRemaining}%)`
   })
 }
 

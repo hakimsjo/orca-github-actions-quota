@@ -9,7 +9,7 @@ test('parseQuotaSnapshot computes remaining minutes and storage from GitHub bill
       authenticated: true,
       contextId: 'acme-org',
       availableContexts: [
-        { id: 'personal', label: 'octocat (Personligt)', kind: 'personal' },
+        { id: 'personal', label: 'octocat (Personal)', kind: 'personal' },
         { id: 'acme-org', label: 'acme-org', kind: 'organization' }
       ],
       customer: { displayId: 'acme-org', name: 'Acme Org', plan: 'free_organization' },
@@ -52,7 +52,7 @@ test('worker returns fresh cached snapshot and switches context on quota.selectC
       authenticated: true,
       contextId: 'acme-org',
       availableContexts: [
-        { id: 'personal', label: 'octocat (Personligt)', kind: 'personal' },
+        { id: 'personal', label: 'octocat (Personal)', kind: 'personal' },
         { id: 'acme-org', label: 'acme-org', kind: 'organization' }
       ],
       customer: { displayId: 'acme-org', name: 'Acme Org', plan: 'free_organization' },
@@ -111,7 +111,7 @@ test('an account without usage gets the allowance of its plan', () => {
 
 test('missing billing access is not reported as signed out', () => {
   const message = main.describeProblem({ authenticated: true, contextId: 'acme-org', problem: 'no-access' })
-  assert.ok(message.includes('saknar behörighet'))
+  assert.ok(message.includes('do not have access'))
   assert.ok(message.includes('acme-org'))
 })
 
@@ -170,4 +170,19 @@ test('browser script tells apart signed out, no access, server errors and succes
   assert.equal(ok.authenticated, true)
   assert.equal(ok.problem, undefined)
   assert.equal(ok.customer.plan, 'free_user')
+})
+
+test('status bar does not call a missing access or a failed fetch "signed out"', async () => {
+  const texts: string[] = []
+  const orca = {
+    host: {
+      has: () => true,
+      call: async (_method: string, item: { text: string }) => void texts.push(item.text)
+    }
+  } as unknown as Parameters<typeof main.updateStatusBar>[0]
+  const signedOut = parseQuotaSnapshot({ authenticated: false })
+  await main.updateStatusBar(orca, { ...signedOut, problem: 'no-access' })
+  await main.updateStatusBar(orca, { ...signedOut, problem: 'error' })
+  await main.updateStatusBar(orca, signedOut)
+  assert.deepEqual(texts, ['Actions: unknown', 'Actions: unknown', 'Actions: Signed out'])
 })

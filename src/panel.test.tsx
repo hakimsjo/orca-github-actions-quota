@@ -8,7 +8,7 @@ test('renders remaining minutes and organization info from worker', async () => 
       authenticated: true,
       contextId: 'acme-org',
       availableContexts: [
-        { id: 'personal', label: 'octocat (Personligt)', kind: 'personal' },
+        { id: 'personal', label: 'octocat (Personal)', kind: 'personal' },
         { id: 'acme-org', label: 'acme-org', kind: 'organization' }
       ],
       customer: { displayId: 'acme-org', name: 'Acme Org', plan: 'free_organization' },
@@ -40,14 +40,14 @@ test('renders remaining minutes and organization info from worker', async () => 
   })
 
   const view = await mount(panel, { host })
-  assert.ok(view.find({ text: /1\s?115 min/ }))
+  assert.ok(view.find({ text: /1,115 min/ }))
   assert.ok(view.find({ text: /GitHub Free \(Org\)/ }))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
   await view.unmount()
 })
 
-test('triggers quota.openLogin when clicking Logga in på GitHub', async () => {
+test('triggers quota.openLogin when clicking Sign in to GitHub', async () => {
   let loginCalled = 0
   const unauthSnapshot = parseQuotaSnapshot({ authenticated: false, contextId: 'personal' })
   const host = mockHost({
@@ -61,7 +61,7 @@ test('triggers quota.openLogin when clicking Logga in på GitHub', async () => {
   })
 
   const view = await mount(panel, { host })
-  const loginButton = view.find({ type: 'Button', text: 'Logga in på GitHub' })
+  const loginButton = view.find({ type: 'Button', text: 'Sign in to GitHub' })
   assert.ok(loginButton)
   await view.press(loginButton)
   assert.equal(loginCalled, 1)
@@ -74,16 +74,16 @@ test('shows an access error with a retry button but no sign-in button', async ()
   const snapshot = {
     ...parseQuotaSnapshot({ authenticated: false, contextId: 'acme-org' }),
     problem: 'no-access' as const,
-    error: 'Du saknar behörighet till faktureringen för acme-org.'
+    error: 'You do not have access to billing for acme-org.'
   }
   const host = mockHost({
     requests: { 'quota.get': () => ({ snapshot, refreshing: false, selectedContextId: 'acme-org' }) }
   })
 
   const view = await mount(panel, { host })
-  assert.ok(view.find({ text: /saknar behörighet/ }))
-  assert.ok(view.find({ type: 'Button', text: 'Försök igen' }))
-  assert.throws(() => assert.ok(view.find({ type: 'Button', text: 'Logga in på GitHub' })))
+  assert.ok(view.find({ text: /do not have access/ }))
+  assert.ok(view.find({ type: 'Button', text: 'Try again' }))
+  assert.throws(() => assert.ok(view.find({ type: 'Button', text: 'Sign in to GitHub' })))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

@@ -3,7 +3,7 @@
   "id": "github-actions-quota",
   "name": "GitHub Actions Quota",
   "version": "0.1.0",
-  "description": "Shows your remaining GitHub Actions minutes and storage, read through your GitHub session in Orca's browser. Interface in Swedish.",
+  "description": "Shows your remaining GitHub Actions minutes and storage, read through your GitHub session in Orca's browser.",
   "author": {
     "name": "Hakim Sjöström",
     "url": "https://github.com/hakimsjo"
@@ -32,7 +32,7 @@
         "text": "Actions: —",
         "icon": "zap",
         "tone": "neutral",
-        "tooltip": "GitHub Actions återstående tid"
+        "tooltip": "GitHub Actions minutes remaining"
       }
     ]
   },
