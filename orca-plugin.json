@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-actions-quota",
   "name": "GitHub Actions Quota",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shows your remaining GitHub Actions minutes and storage, read through your GitHub session in Orca's browser.",
   "author": {
     "name": "Hakim Sjöström",
@@ -10,6 +10,18 @@
   },
   "repository": "https://github.com/hakimsjo/orca-github-actions-quota",
   "license": "MIT",
+  "screenshots": [
+    {
+      "path": "assets/screenshot-overview.png",
+      "alt": "Remaining Actions minutes, time used and storage, with this month's billing summary.",
+      "caption": "Minutes, storage and monthly summary"
+    },
+    {
+      "path": "assets/screenshot-history.png",
+      "alt": "History tab listing the minutes used per day on Linux runners.",
+      "caption": "Daily usage history"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },

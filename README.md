@@ -4,6 +4,8 @@ An [Orca](https://orca.dev) sidebar panel and status bar indicator showing how m
 
 This is a community plugin. It is not made or endorsed by GitHub or Orca.
 
+![Remaining Actions minutes, storage and the monthly summary](assets/screenshot-overview.png)
+
 ## What it shows
 
 - Remaining included minutes (expressed as Linux-runner minutes), percentage used and days until the monthly reset.
